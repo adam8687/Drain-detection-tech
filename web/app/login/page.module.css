@@ -40,7 +40,7 @@
 .logo { display: block; height: 44px; width: auto; }
 
 .back {
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: var(--muted);
   text-decoration: none;
@@ -59,7 +59,7 @@
 
 .tagline {
   text-align: center;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.5;
   color: var(--muted);
   margin: 0;

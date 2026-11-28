@@ -1,6 +1,6 @@
 .shell { max-width: 880px; width: 100%; margin: 0 auto; padding: 48px 24px 80px; }
 .shell h1 { font-size: 32px; line-height: 44px; font-weight: 800; margin-bottom: 4px; }
-.intro { color: var(--color-text-secondary); font-size: 14px; max-width: 640px; margin-bottom: var(--space-5); }
+.intro { color: var(--color-text-secondary); font-size: 16px; max-width: 640px; margin-bottom: var(--space-5); }
 
 .controls { display: flex; align-items: center; flex-wrap: wrap; gap: 18px; margin: var(--space-5) 0; padding: 20px; border-radius: 20px; background: var(--color-surface); box-shadow: var(--shadow-paper); }
 .controls label { display: flex; align-items: center; gap: 10px; }
@@ -19,20 +19,20 @@
 .dot_info { background: var(--color-border-strong); }
 
 .summary { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: var(--space-5); }
-.summary button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 30px; background: var(--color-surface); box-shadow: var(--shadow-paper); color: var(--foreground); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.summary button { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 8px 14px; border: 0; border-radius: 30px; background: var(--color-surface); box-shadow: var(--shadow-paper); color: var(--foreground); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
 .summary button:hover:not([aria-pressed="true"]) { background: var(--color-surface-muted); }
 .summary button[aria-pressed="true"] { background: var(--color-accent); }
-.summary small { color: var(--color-text-secondary); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.summary small { color: var(--color-text-secondary); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; }
 
 .list { list-style: none; display: grid; gap: 16px; }
 .card { padding: 20px 24px; border-radius: 20px; background: var(--color-surface); box-shadow: var(--shadow-paper); }
 .card.acknowledged { opacity: .6; }
-.card p { color: var(--color-text-secondary); font-size: 14px; margin: 8px 0 16px; line-height: 1.6; }
+.card p { color: var(--color-text-secondary); font-size: 16px; margin: 8px 0 16px; line-height: 1.6; }
 .cardHead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 .cardHead h2 { font-size: 16px; font-weight: 800; flex: 1; min-width: 160px; }
-.cardHead time { font-size: 12px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
-.severity { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 30px; background: var(--background); font-size: 12px; font-weight: 700; }
-.cardFoot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.cardHead time { font-size: 13px; color: var(--color-text-secondary); font-variant-numeric: tabular-nums; }
+.severity { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 30px; background: var(--background); font-size: 13px; font-weight: 700; }
+.cardFoot { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; font-size: 14px; }
 .cardFoot a { color: var(--color-primary); font-weight: 700; }
 .cardFoot a:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cardFoot button { margin-left: auto; min-height: 36px; padding: 6px 14px; border: 0; border-radius: 12px; background: var(--background); color: var(--foreground); font: inherit; font-weight: 700; cursor: pointer; }
@@ -41,7 +41,7 @@
 
 .empty { text-align: center; padding: 48px 24px; border-radius: 20px; background: var(--color-surface); box-shadow: var(--shadow-paper); }
 .empty h2 { font-size: 18px; font-weight: 800; margin-bottom: 8px; }
-.empty p { color: var(--color-text-secondary); font-size: 14px; max-width: 480px; margin: 0 auto; }
+.empty p { color: var(--color-text-secondary); font-size: 16px; max-width: 480px; margin: 0 auto; }
 
 @media (max-width: 620px) {
   .shell { padding: 24px 16px 48px; }

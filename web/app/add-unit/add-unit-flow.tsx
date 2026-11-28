@@ -284,7 +284,7 @@ export default function AddUnitFlow() {
           {step === 'drain' && <a href="/dashboard" className={styles.cancel}>Finish later</a>}
         </>}
       </section>
-      <aside className={styles.art} aria-hidden="true"><div className={styles.artCanvas}><picture><source media="(prefers-reduced-motion: reduce)" srcSet="/images/design/71e2d.svg"/><DesignAsset file="71e2d-animated.svg" className={styles.sinkScene}/></picture><div className={styles.phoneArt}><DesignAsset file="26625.svg"/></div></div></aside>
+      <aside className={styles.art} aria-hidden="true"><div className={styles.artCanvas}><DesignAsset file="71e2d.svg" animated className={styles.sinkScene}/><div className={styles.phoneArt}><DesignAsset file="26625.svg"/></div></div></aside>
     </main>
   </>;
 }

@@ -17,7 +17,7 @@
 }
 
 .title { margin: 0; font-size: 24px; font-weight: 800; line-height: 1.2; }
-.help { margin: 0; font-size: 14px; line-height: 1.55; color: var(--muted); }
+.help { margin: 0; font-size: 16px; line-height: 1.55; color: var(--muted); }
 .help strong { color: var(--ink); }
 
 .tabs {
@@ -35,7 +35,7 @@
   background: transparent;
   color: var(--muted);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -52,7 +52,7 @@
   background: #ffffff;
   color: var(--ink);
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -64,7 +64,7 @@
   align-items: center;
   gap: 12px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -75,7 +75,7 @@
 .row { display: flex; gap: 12px; }
 .row > * { flex: 1; }
 
-.field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; font-weight: 700; color: var(--ink); min-width: 0; }
+.field { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 700; color: var(--ink); min-width: 0; }
 .field input {
   width: 100%;
   min-width: 0;
@@ -86,7 +86,7 @@
   background: #ffffff;
   color: inherit;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 400;
 }
 .field input::placeholder { color: #9db4d1; font-weight: 400; }
@@ -100,7 +100,7 @@
   padding: 10px 20px;
   border-radius: 12px;
   font: inherit;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 700;
   cursor: pointer;
   text-decoration: none;
@@ -120,7 +120,7 @@
   background: none;
   color: var(--slate);
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 4px;
@@ -136,7 +136,7 @@
   border-radius: 10px;
   background: #fdf1e8;
   color: #9a4312;
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
 }
 .notice {
@@ -146,7 +146,7 @@
   border-radius: 10px;
   background: #eaf3fb;
   color: var(--ink);
-  font-size: 14px;
+  font-size: 15px;
   line-height: 1.45;
 }
 
