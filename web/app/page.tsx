@@ -39,7 +39,7 @@ export default function Home() {
         </div>
         <div className={styles.heroVisual}>
           <div className={styles.heroCanvas}>
-            <DesignAsset className={styles.pipe} file="8f4ff.svg" alt="Layered blue basin with water ripples and a connected sensor" />
+            <DesignAsset className={styles.pipe} file="8f4ff.svg" animated alt="Layered blue basin with water ripples and a connected sensor" />
             <div className={styles.alert} aria-label="Illustrative slow-drain alert">
               <div className={styles.alertTop}><span className={styles.tag}>Slow drain</span><span>just now</span></div>
               <p className={styles.fixtureName}>Room 108, Sink 1</p>
@@ -58,7 +58,7 @@ export default function Home() {
         </div>
         <div className={styles.steps}>
           {steps.map((step, index) => <article key={step.image} className={styles.step}>
-            <div className={styles.stepIllustration}><DesignAsset file={step.image as '453bd.svg'} /></div>
+            <div className={styles.stepIllustration}><DesignAsset file={step.image as '453bd.svg'} animated /></div>
             <div className={styles.stepBody}>
               <h3><span className={styles.stepNumber}>{index + 1}</span>{step.title}</h3>
               <p>{step.description}</p>
@@ -74,7 +74,7 @@ export default function Home() {
           <a className={styles.secondary} href="/heat-map">See the building heat map</a>
         </div>
         <figure className={styles.heatMap}>
-          <div className={styles.hotelIllustration}><DesignAsset file="86908.svg" alt="Illustrative hotel cutaway showing drainage status by room"/></div>
+          <div className={styles.hotelIllustration}><DesignAsset file="86908.svg" animated alt="Illustrative hotel cutaway showing drainage status by room"/></div>
           <figcaption>Floor 3: 9 of 10 drains slowing. Likely a shared stack.</figcaption>
         </figure>
       </section>
@@ -86,7 +86,7 @@ export default function Home() {
             <p>Our transparent test rig restricts a drain step by step. Watch Synk recognize every stage.</p>
             <a className={styles.primary} href="/add-unit">Get started</a>
           </div>
-          <div className={styles.dropletBackdrop}><DesignAsset file="d206a.svg"/></div>
+          <div className={styles.dropletBackdrop}><DesignAsset file="d206a.svg" animated/></div>
         </div>
       </section>
     </main>
