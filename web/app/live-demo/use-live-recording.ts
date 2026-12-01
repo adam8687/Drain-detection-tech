@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { DrainApi, DrainApiError } from '../../lib/api';
-import type { DataSource, RecordSummary, RecordView } from '../../lib/api';
+import type { DataSource, DrainAlert, RecordSummary, RecordView } from '../../lib/api';
 import { selectDeviceRecord, mergeLiveView } from '../../lib/chart-data';
 import { useSession } from '../../lib/supabase';
 import { LIVE_DEMO_DURATION_MS, LIVE_RECORD_POLL_MS, useLiveMode } from '../../lib/use-live-mode';
@@ -62,6 +62,30 @@ export function useLiveRecording(initialFixture = '', initialRecord = '', initia
   }, [devices, records]);
   const fixture = fixtures.some(f => f.id === fixtureChoice) ? fixtureChoice : records[0]?.fixture_id || fixtures[0]?.id || '';
   const fixtureRecords = useMemo(() => records.filter(r => r.fixture_id === fixture), [records, fixture]);
+  const [alertSnapshot, setAlertSnapshot] = useState<{ api: DrainApi; fixture: string; source: DataSource; alerts: DrainAlert[] } | null>(null);
+  const alerts = alertSnapshot?.api === api && alertSnapshot.fixture === fixture && alertSnapshot.source === source
+    ? alertSnapshot.alerts : [];
+
+  useEffect(() => {
+    if (!fixture) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function loadAlerts() {
+      try {
+        if (!document.hidden) {
+          const result = await api.alerts({ fixture, source, limit: 50 }, controller.signal);
+          if (!controller.signal.aborted) setAlertSnapshot({ api, fixture, source, alerts: result.alerts });
+        }
+      } catch {
+        // Activity is supplementary. Keep the last successful result for this fixture.
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(() => void loadAlerts(), 60000);
+      }
+    }
+    void loadAlerts();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [api, fixture, source, refresh]);
+
   const recordId = fixture ? recordChoice || selectDeviceRecord(fixtureRecords) : '';
   const activeRecordId = fixtureRecords.find(record => record.recording_status === 'recording')?.record_id;
   const currentView = view?.record.record_id === recordId ? view : null;
@@ -156,7 +180,7 @@ export function useLiveRecording(initialFixture = '', initialRecord = '', initia
   }
 
   return { source, setSource: (value: DataSource) => { setRecordChoice(''); setSource(value); }, fixtures, fixture, setFixture: (id: string) => { setFixtureChoice(id); setRecordChoice(''); },
-    records: fixtureRecords, recordId, setRecordId: (id: string) => {
+    records: fixtureRecords, alerts, recordId, setRecordId: (id: string) => {
       if (id !== recordId) setDemoState('auto');
       setRecordChoice(id);
     },
