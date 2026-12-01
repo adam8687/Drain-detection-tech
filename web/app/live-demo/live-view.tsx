@@ -6,6 +6,7 @@ import ProductHeader from '../../components/product-header';
 import OceanWaves from '../../components/ocean-waves';
 import DesignAsset from '../../components/design-asset';
 import type { DataSource, Measurement } from '../../lib/api';
+import { completedDrains, expandDrainCycles } from '../../lib/chart-data';
 import { useLiveRecording } from './use-live-recording';
 import { DrainForecastChart, HistoryChart, RawDistanceChart, WaterLevelChart } from './charts';
 import styles from './page.module.css';
@@ -128,6 +129,7 @@ export default function LiveView({ initialFixture = '', initialRecord = '', init
   const lastCycle = view?.computed.drain_cycles?.findLast(cycle => cycle.outcome === 'completed' && cycle.drainage_time_seconds !== null);
   const result = view?.record.result;
   const duration = result?.outcome === 'completed' ? result.drainage_time_seconds : lastCycle?.drainage_time_seconds;
+  const showDrainSummary = showLevels && duration != null;
   const active = view?.record.recording_status === 'recording';
   const drainStatus = view?.computed.drain_status;
   const baseline = drainStatus?.baseline_seconds;
@@ -136,107 +138,169 @@ export default function LiveView({ initialFixture = '', initialRecord = '', init
   const needsCalibration = view?.record.record_type === 'monitoring' && !view.record.calibration;
   const fixtureMatches = data.fixtures.filter(f => `${f.name} ${f.id}`.toLowerCase().includes(query.toLowerCase()));
 
+  const recentDrains = completedDrains(expandDrainCycles(data.records), Infinity).slice(-7);
+  const average = recentDrains.length
+    ? recentDrains.reduce((sum, record) => sum + (record.result?.drainage_time_seconds ?? 0), 0) / recentDrains.length
+    : null;
+  const flagged = drainStatus?.status === 'slow_drain' || drainStatus?.status === 'running_too_long';
+  const drainAlerts = data.alerts.filter(alert => ['slow_drain', 'running_too_long', 'worsening_trend'].includes(alert.type));
+  const latestAlert = drainAlerts[0];
+  const baselineDate = data.records
+    .map(record => record.calibration?.drainage?.measured_at)
+    .filter((value): value is string => Boolean(value))
+    .sort().at(-1);
+  const activity = [
+    ...data.alerts.slice(0, baselineDate ? 4 : 5).map(alert => ({ id: alert.alert_id, label: alert.title, at: alert.occurred_at })),
+    ...(baselineDate ? [{ id: 'baseline', label: 'Drain baseline taught', at: baselineDate }] : []),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const visibleActivity = activity.length ? activity : [
+    ...(recent ? [{ id: 'measurement', label: 'Latest measurement', at: recent.timestamp }] : []),
+    ...(view ? [{ id: 'recording', label: 'Recording started', at: view.record.created_at }] : []),
+  ];
+
+  const measurementChart = showLevels ? <WaterLevelChart points={levels} compact={showDrainSummary} /> : lastValidDistance ? <RawDistanceChart readings={rawReadings} startAt={firstAt} title={distanceTitle} /> : <p className={styles.recordingEmpty}>
+    {data.loading ? 'Loading measurements…' : active ? recent ? 'The sensor is responding, but hasn’t returned a clear distance yet.' : 'Waiting for the first sensor reading.' : 'No sensor readings to show.'}
+  </p>;
+
   return <>
     <a href="#live-content" className={styles.skipLink}>Skip to content</a>
     <ProductHeader active="live" query={query} onQuery={setQuery}/>
 
-    <main id="live-content" className={styles.content}><OceanWaves bottom/>
-      <a href="/dashboard" className={styles.back}>‹ Back to dashboard</a>
-      <div className={styles.titleRow}>
-        <div className={styles.title}>
-          <h1>{fixtureName}</h1>
-          <div className={styles.meta}><span className={styles.tag}>{status}</span><span>{data.fixture || 'Choose a unit'} · {data.source === 'sensor' ? 'Physical sensor' : 'Simulation recordings'}</span></div>
+    <main id="live-content" className={styles.content}>
+      <div className={styles.visualFrame}>
+        <div className={styles.frameWaves}><OceanWaves bottom /></div>
+        <a href="/dashboard" className={styles.back}>‹ Back to fleet</a>
+        <div className={styles.titleRow}>
+          <div className={styles.title}>
+            <h1>{fixtureName}</h1>
+            <div className={styles.meta}><span className={styles.tag}>{status}</span><span>{data.fixture || 'Choose a fixture'}{data.source === 'simulation' ? ' · Simulation' : ''}</span></div>
+          </div>
+          <div className={styles.titleActions}>
+            <button className={styles.secondary} disabled aria-describedby="unsupported-actions">Mute alerts</button>
+            <button className={styles.primary} disabled aria-describedby="unsupported-actions">Create work order</button>
+          </div>
+        </div>
+        <span id="unsupported-actions" hidden>Alert muting and work orders are unavailable.</span>
+
+        {query&&<div className={styles.searchResultsInline}>{fixtureMatches.map(f=><button key={f.id} className={styles.secondary} onClick={()=>{data.setFixture(f.id);setQuery('');}}>{f.name}</button>)}</div>}
+
+        {data.error && <div className={styles.connection} role="alert">
+          <p>{data.needsAuth ? 'Sign in to view your recordings.' : data.error}</p>
+          {data.needsAuth && <a href="/login">Sign in to your account</a>}
+        </div>}
+        <p className={styles.loading} role="status" aria-live="polite">{data.loading ? 'Loading recordings…' : !data.error && !view ? data.fixture ? 'No recordings for this fixture and data source. Use Recording controls on the dashboard to begin.' : 'No saved fixtures or recordings were found.' : ''}</p>
+
+        <div className={styles.columns} aria-busy={data.loading}>
+          <div className={styles.leftColumn}>
+            <section className={styles.card} aria-labelledby="last-test">
+              <div className={styles.cardHeader}><h2 id="last-test">{view?.record.record_type === 'calibration' ? 'Calibration recording' : view?.record.record_type === 'monitoring' ? 'Monitoring recording' : 'Last drain test'}</h2><span>{view ? date(view.record.created_at) : 'No recording selected'}</span></div>
+              {(view?.record.continued_from || view?.record.continued_in) && <nav aria-label="Monitoring windows" className={styles.measurementNote}>
+                {view.record.continued_from && <a href={`/live-demo?fixture=${encodeURIComponent(data.fixture)}&source=${data.source}&record=${view.record.continued_from}`}>Previous recording window</a>}
+                {view.record.continued_from && view.record.continued_in && ' · '}
+                {view.record.continued_in && <a href={`/live-demo?fixture=${encodeURIComponent(data.fixture)}&source=${data.source}&record=${view.record.continued_in}`}>Next recording window</a>}
+              </nav>}
+              {!showDrainSummary && (hasChart || (calibrating && emptyReference != null) || duration != null) && <dl className={styles.recordingMetrics}>
+                {calibrating && emptyReference != null && <div>
+                  <dt>Saved empty-sink distance</dt>
+                  <dd><strong>{emptyReference.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong> <span>mm</span></dd>
+                </div>}
+                {hasChart && <div>
+                  <dt>{showLevels ? 'Latest water level' : 'Latest sensor distance'}</dt>
+                  <dd>{reading != null ? <><strong>{reading.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong> <span>mm</span></> : 'No clear reading'}</dd>
+                </div>}
+                {duration != null && <div>
+                  <dt>{lastCycle ? 'Last completed drain' : 'Measured drain time'}</dt>
+                  <dd><strong>{duration.toFixed(1)}</strong> <span>s</span></dd>
+                  {baseline != null && <dd className={styles.caption}>Usual drain time {baseline.toFixed(1)} s</dd>}
+                </div>}
+              </dl>}
+              {outsideReference && <p className={styles.measurementNote}>Showing sensor distance because the latest valid echo falls outside the {emptyReference} mm empty-sink reference.</p>}
+              {showDrainSummary ? <div className={styles.testBody}>
+                <figure className={styles.tube}>
+                  <DesignAsset file="f4251.svg" />
+                  <figcaption className={styles.caption}>{lastCycle ? 'Water level illustration' : 'Starting level illustration'}</figcaption>
+                </figure>
+                <dl className={styles.drainSummary}>
+                  <dt>{lastCycle ? 'Last completed drain' : 'Drain time'}</dt>
+                  <dd className={`${styles.drainTime} ${duration >= 99.5 ? styles.longDuration : ''}`} title={`${duration.toFixed(1)} s`}><strong>{duration.toLocaleString(undefined, { maximumFractionDigits: duration >= 10 ? 0 : 1 })}</strong> <span>s</span></dd>
+                  {baseline != null && <>
+                    <dd className={styles.drainDelta}>{duration - baseline >= 0 ? '+' : ''}{(duration - baseline).toFixed(1)} s vs baseline</dd>
+                    <dd className={styles.caption}>Usual drain time {baseline.toFixed(1)} s</dd>
+                  </>}
+                  {reading != null && <dd className={styles.caption}>Latest water level {reading.toFixed(1)} mm</dd>}
+                </dl>
+                {measurementChart}
+              </div> : measurementChart}
+              {canChooseChart && <button type="button" className={styles.secondary} onClick={() => setPreferDistance(value => !value)}>
+                {showLevels ? 'Show sensor distance' : 'Show water level'}
+              </button>}
+              {calibrating && view.computed.calibration_message && <p className={styles.measurementNote}>{view.computed.calibration_message}</p>}
+              {needsCalibration && <p className={styles.measurementNote}>{data.source === 'sensor' && data.fixture
+                ? <a href={`/add-unit?fixture=${encodeURIComponent(data.fixture)}`}>Calibrate the empty sink</a> : 'This recording needs an empty-sink reference'} to see water level and drain time.</p>}
+              {view?.record.record_type === 'drainage' && duration == null && <p className={styles.measurementNote}>{active ? 'Drain test in progress.' : 'This test ended without a measured drain time.'}</p>}
+            </section>
+
+            <section className={styles.card} aria-labelledby="history-title">
+              <div className={styles.cardHeader}><h2 id="history-title">Drain time, last {range} days</h2><div className={styles.range} role="group" aria-label="History range">{[7, 30, 90].map(days => <button key={days} aria-pressed={range === days} onClick={() => setRange(days)}>{days}d</button>)}</div></div>
+              <HistoryChart records={data.records} range={range} onSelect={data.setRecordId} presentation="line" baseline={baseline} tolerance={drainStatus?.tolerance_seconds} flaggedAt={latestAlert?.occurred_at} />
+            </section>
+          </div>
+
+          <aside className={styles.rightColumn}>
+            <section className={styles.card} aria-labelledby="flagged-title">
+              <h2 id="flagged-title">{flagged ? 'Why it was flagged' : 'Drain monitoring'}</h2>
+              <div className={styles.reason} role={drainStatus?.status === 'running_too_long' ? 'alert' : undefined}>
+                {drainStatus?.status === 'running_too_long' && <strong>{drainLabel}</strong>}
+                <p className={styles.description}>{drainStatus?.message ?? 'Save the empty-sink reference to begin monitoring.'}</p>
+                {flagged && <a href={`/alerts?fixture=${encodeURIComponent(data.fixture)}&source=${data.source}`}>View alerts →</a>}
+              </div>
+              <dl className={styles.metrics}>
+                <div><dt>Usual drain time</dt><dd>{baseline == null ? 'Learning from normal use' : `${baseline.toFixed(1)} s`}</dd></div>
+                {average != null && <div><dt>Last {recentDrains.length} {recentDrains.length === 1 ? 'drain' : 'drains'}, average</dt><dd>{average.toFixed(1)} s</dd></div>}
+                {average != null && baseline != null && <div><dt>Change from usual</dt><dd>{average >= baseline ? '+' : ''}{(average - baseline).toFixed(1)} s</dd></div>}
+                {drainStatus?.repeated_slow && <div><dt>Repeated slowdown</dt><dd>Detected</dd></div>}
+                <div><dt>Slow-drain threshold</dt><dd>{drainStatus?.slow_threshold_seconds == null ? 'Unavailable' : `${drainStatus.slow_threshold_seconds.toFixed(1)} s`}</dd></div>
+              </dl>
+            </section>
+            <section className={styles.card}>
+              <h2>Where this sensor sits</h2>
+              <div className={styles.cutaway}><DesignAsset file="adace.svg" /></div>
+              <p className={styles.placement}>{fixtureName === 'Live view' ? 'Select a fixture to see its location.' : fixtureName}</p>
+            </section>
+            <section className={styles.card} aria-labelledby="activity-title">
+              <h2 id="activity-title">Activity</h2>
+              {visibleActivity.length > 0 ? <ol className={styles.activity}>
+                {visibleActivity.map(({ id, label, at }, index) => <li key={id}>
+                  <DesignAsset file={(['fc4c2.svg', '77fd1.svg', '5fc4e.svg', 'ced81.svg'] as const)[Math.min(index, 3)]} />
+                  <div><strong>{label}</strong><time dateTime={at}>{date(at)}</time></div>
+                </li>)}
+              </ol> : <p className={styles.caption}>Activity appears when a recording is selected.</p>}
+            </section>
+          </aside>
         </div>
       </div>
-
-      <details className={styles.recordingOptions}><summary>Device and recording options</summary><div className={styles.filters}>
-        <label>Data source<select aria-label="Data source" value={data.source} onChange={event => data.setSource(event.target.value as DataSource)}><option value="sensor">Physical sensor</option><option value="simulation">Simulation recordings</option></select></label><button className={styles.secondary} onClick={data.refresh} disabled={data.loading}>Refresh</button>
-      </div><section className={styles.deviceList} aria-label="Devices">{fixtureMatches.map(f=><button key={f.id} className={styles.deviceCard} aria-pressed={data.fixture===f.id} onClick={()=>{data.setFixture(f.id);setQuery('');}}><strong>{f.name}</strong><span>{f.id}</span></button>)}</section></details>
-      {query&&<div className={styles.searchResultsInline}>{fixtureMatches.map(f=><button key={f.id} className={styles.secondary} onClick={()=>{data.setFixture(f.id);setQuery('');}}>{f.name}</button>)}</div>}
-
-      {data.error && <div className={styles.connection} role="alert">
-        <p>{data.needsAuth ? 'Sign in to view your recordings.' : data.error}</p>
-        {data.needsAuth && <a href="/login">Sign in to your account</a>}
-      </div>}
-      <p className={styles.loading} role="status" aria-live="polite">{data.loading ? 'Loading recordings…' : !data.error && !view ? data.fixture ? 'No recordings for this unit yet. Use guided drain setup below to begin.' : 'No units or recordings yet. Add a unit to begin.' : ''}</p>
-
-      {data.fixture && <a className={styles.back} href={`/add-unit?fixture=${encodeURIComponent(data.fixture)}`}>Guided drain setup →</a>}
-      {data.fixture && data.source === 'sensor' && (active
-        ? <ReadingUpdates key={data.fixture} fast={data.live.active} enabled={data.demo} expired={data.demoExpired} status={data.live.message} recent={recent} depth={showLevels ? depth : null} distance={distance} unavailable={Boolean(data.error)} onToggle={data.setDemo}/>
-        : !data.loading && !data.error && <section className={styles.card} aria-label="Reading updates">
-          <h2>Live updates</h2>
-          <p>{view ? 'You’re viewing a saved recording.' : 'No recording is selected.'} Open a live recording to watch the graph update.</p>
-          {data.activeRecordingUrl
-            ? <a className={styles.primary} href={data.activeRecordingUrl}>Open live recording</a>
-            : <button type="button" className={styles.primary} disabled={data.startingMonitoring} onClick={() => void data.startMonitoring()}>
-              {data.startingMonitoring ? 'Starting monitoring…' : 'Start live monitoring'}
-            </button>}
-          {data.startError && <p role="alert">{data.startError}</p>}
-        </section>)}
-      {drainStatus && (active || drainStatus.status==='unknown' || drainStatus.status==='learning') && <div className={styles.connection} role={drainStatus.status === 'running_too_long' ? 'alert' : 'status'}><strong>{drainLabel}</strong><p>{drainStatus.message}</p><p>Slow threshold: {drainStatus.slow_threshold_seconds?.toFixed(1)} s · Water-still-present limit: {drainStatus.timeout_threshold_seconds?.toFixed(1)} s</p><a href={`/alerts?fixture=${encodeURIComponent(data.fixture)}&source=${data.source}`}>View alerts →</a></div>}
-      <div className={styles.columns} aria-busy={data.loading}>
+      <div className={`${styles.columns} ${styles.supplement}`}>
         <div className={styles.leftColumn}>
-          <section className={styles.card} aria-labelledby="last-test">
-            <div className={styles.cardHeader}><h2 id="last-test">{view?.record.record_type === 'calibration' ? 'Calibration recording' : view?.record.record_type === 'monitoring' ? 'Monitoring recording' : 'Last drain test'}</h2><span>{view ? date(view.record.created_at) : 'No recording selected'}</span></div>
-            {(view?.record.continued_from || view?.record.continued_in) && <nav aria-label="Monitoring windows" className={styles.measurementNote}>
-              {view.record.continued_from && <a href={`/live-demo?fixture=${encodeURIComponent(data.fixture)}&source=${data.source}&record=${view.record.continued_from}`}>Previous recording window</a>}
-              {view.record.continued_from && view.record.continued_in && ' · '}
-              {view.record.continued_in && <a href={`/live-demo?fixture=${encodeURIComponent(data.fixture)}&source=${data.source}&record=${view.record.continued_in}`}>Next recording window</a>}
-            </nav>}
-            {(hasChart || (calibrating && emptyReference != null) || duration != null) && <dl className={styles.recordingMetrics}>
-              {calibrating && emptyReference != null && <div>
-                <dt>Saved empty-sink distance</dt>
-                <dd><strong>{emptyReference.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong> <span>mm</span></dd>
-              </div>}
-              {hasChart && <div>
-                <dt>{showLevels ? 'Latest water level' : 'Latest sensor distance'}</dt>
-                <dd>{reading != null ? <><strong>{reading.toLocaleString(undefined, { maximumFractionDigits: 1 })}</strong> <span>mm</span></> : 'No clear reading'}</dd>
-              </div>}
-              {duration != null && <div>
-                <dt>{lastCycle ? 'Last completed drain' : 'Measured drain time'}</dt>
-                <dd><strong>{duration.toFixed(1)}</strong> <span>s</span></dd>
-                {baseline != null && <dd className={styles.caption}>Usual drain time {baseline.toFixed(1)} s</dd>}
-              </div>}
-            </dl>}
-            {canChooseChart && <button type="button" className={styles.secondary} onClick={() => setPreferDistance(value => !value)}>
-              {showLevels ? 'Show sensor distance' : 'Show water level'}
-            </button>}
-            {outsideReference && <p className={styles.measurementNote}>Showing sensor distance because the latest valid echo falls outside the {emptyReference} mm empty-sink reference.</p>}
-            {showLevels ? <WaterLevelChart points={levels} /> : lastValidDistance ? <RawDistanceChart readings={rawReadings} startAt={firstAt} title={distanceTitle} /> : <p className={styles.recordingEmpty}>
-              {data.loading ? 'Loading measurements…' : active ? recent ? 'The sensor is responding, but hasn’t returned a clear distance yet.' : 'Waiting for the first sensor reading.' : 'No sensor readings to show.'}
-            </p>}
-            {calibrating && view.computed.calibration_message && <p className={styles.measurementNote}>{view.computed.calibration_message}</p>}
-            {needsCalibration && <p className={styles.measurementNote}>{data.source === 'sensor' && data.fixture
-              ? <a href={`/add-unit?fixture=${encodeURIComponent(data.fixture)}`}>Calibrate the empty sink</a> : 'This recording needs an empty-sink reference'} to see water level and drain time.</p>}
-            {view?.record.record_type === 'drainage' && duration == null && <p className={styles.measurementNote}>{active ? 'Drain test in progress.' : 'This test ended without a measured drain time.'}</p>}
-          </section>
-
-          <section className={styles.card} aria-labelledby="history-title">
-            <div className={styles.cardHeader}><h2 id="history-title">Drain time, last {range} days</h2><div className={styles.range} role="group" aria-label="History range">{[7, 30, 90].map(days => <button key={days} aria-pressed={range === days} onClick={() => setRange(days)}>{days}d</button>)}</div></div>
-            <HistoryChart records={data.records} range={range} onSelect={data.setRecordId} presentation="line" />
-            <p className={styles.caption}>Completed recordings for this unit. Includes server-measured cycles in monitoring windows and completed tests from the latest 200 recordings.</p>
-          </section>
+          {data.fixture && data.source === 'sensor' && (active
+            ? <ReadingUpdates key={data.fixture} fast={data.live.active} enabled={data.demo} expired={data.demoExpired} status={data.live.message} recent={recent} depth={showLevels ? depth : null} distance={distance} unavailable={Boolean(data.error)} onToggle={data.setDemo}/>
+            : !data.loading && !data.error && <section className={styles.card} aria-label="Reading updates">
+              <h2>Live updates</h2>
+              <p>{view ? 'You’re viewing a saved recording.' : 'No recording is selected.'} Open a live recording to watch the graph update.</p>
+              {data.activeRecordingUrl
+                ? <a className={styles.primary} href={data.activeRecordingUrl}>Open live recording</a>
+                : <button type="button" className={styles.primary} disabled={data.startingMonitoring} onClick={() => void data.startMonitoring()}>
+                  {data.startingMonitoring ? 'Starting monitoring…' : 'Start live monitoring'}
+                </button>}
+              {data.startError && <p role="alert">{data.startError}</p>}
+            </section>)}
           <details className={styles.card}><summary>Drain-time forecast</summary><section aria-labelledby="forecast-title">
             <h2 id="forecast-title">Time left to drain</h2>
             <DrainForecastChart view={view} />
             <p className={styles.caption}>Seconds on the vertical axis. Estimates require valid calibration and a measurable fall in water level.</p>
           </section></details>
-
         </div>
-
-        <aside className={styles.rightColumn}>
-          {data.fixture&&<EmailSettings fixture={data.fixture}/>}
-          <section className={styles.card} aria-labelledby="flagged-title"><h2 id="flagged-title">{drainStatus?.status==='slow_drain'||drainStatus?.status==='running_too_long'?'Why it was flagged':'Drain monitoring'}</h2><p className={styles.description}>{drainStatus?.message??'Save the empty-sink reference to begin monitoring.'}</p><dl className={styles.metrics}><div><dt>Usual drain time</dt><dd>{baseline!=null?`${baseline.toFixed(1)} s`:'Learning from normal use'}</dd></div><div><dt>Slow-drain threshold</dt><dd>{drainStatus?.slow_threshold_seconds!=null?`${drainStatus.slow_threshold_seconds.toFixed(1)} s`:'—'}</dd></div><div><dt>Water-still-present limit</dt><dd>{drainStatus?.timeout_threshold_seconds!=null?`${drainStatus.timeout_threshold_seconds.toFixed(1)} s`:'—'}</dd></div><div><dt>Empty reference</dt><dd>{view?.record.calibration?'Saved':'Not recorded'}</dd></div></dl></section>
-          <section className={styles.card}><h2>Where this sensor sits</h2><div className={styles.cutaway}><div className={styles.cutawayCanvas}><DesignAsset file="adace.svg"/></div></div><p className={styles.placement}>{fixtureName==='Live view'?'Select a unit to see its location.':fixtureName}</p></section>
-          <section className={styles.card} aria-labelledby="activity-title">
-            <h2 id="activity-title">Activity</h2>
-            <ol className={styles.activity}>
-              {recent && <li><DesignAsset file="fc4c2.svg"/><div><strong>Latest measurement</strong><time dateTime={recent.timestamp}>{date(recent.timestamp)}</time></div></li>}
-              {view && <li><DesignAsset file="77fd1.svg"/><div><strong>Recording started</strong><time dateTime={view.record.created_at}>{date(view.record.created_at)}</time></div></li>}
-              {!view && <li className={styles.caption}>Activity appears when a recording is selected.</li>}
-            </ol>
-            <a className={styles.managementLink} href="/dashboard">Open recording controls →</a>
-          </section>
+        <div className={styles.rightColumn}>
+          {data.fixture && <EmailSettings fixture={data.fixture} />}
           <details className={styles.card}><summary>Latest sensor readings</summary><section aria-labelledby="readings-title">
             <h2 id="readings-title">Latest sensor readings</h2>
             <dl className={styles.metrics}>
@@ -265,13 +329,19 @@ export default function LiveView({ initialFixture = '', initialRecord = '', init
               <div><dt>Drain status</dt><dd>{drainStatus ? statusLabels[drainStatus.status] : '—'}</dd></div>
               <div><dt>Recording type</dt><dd>{view?.record.record_type || '—'}</dd></div>
               <div><dt>Measurements</dt><dd>{view?.computed.sample_count ?? '—'}</dd></div>
+              <div><dt>Water-still-present limit</dt><dd>{drainStatus?.timeout_threshold_seconds == null ? '—' : `${drainStatus.timeout_threshold_seconds.toFixed(1)} s`}</dd></div>
               <div><dt>Empty calibration</dt><dd>{view ? view.record.calibration ? 'Available' : 'Not available' : '—'}</dd></div>
               <div><dt>Connection</dt><dd>{data.error ? 'Unavailable' : view ? active ? view.computed.stale ? 'Waiting for readings' : 'Recording in progress' : 'Saved recording' : '—'}</dd></div>
             </dl>
           </section></details>
-
-
-        </aside>
+        </div>
+      </div>
+      <div className={styles.recordingLinks}>
+        {data.fixture && <a className={styles.back} href={`/add-unit?fixture=${encodeURIComponent(data.fixture)}`}>Guided drain setup →</a>}
+        <a className={styles.managementLink} href="/dashboard">Open recording controls →</a>
+        <details className={styles.recordingOptions}><summary>Device and recording options</summary><div className={styles.filters}>
+          <label>Data source<select aria-label="Data source" value={data.source} onChange={event => data.setSource(event.target.value as DataSource)}><option value="sensor">Physical sensor</option><option value="simulation">Simulation recordings</option></select></label><button className={styles.secondary} onClick={data.refresh} disabled={data.loading}>Refresh</button>
+        </div><section className={styles.deviceList} aria-label="Devices">{fixtureMatches.map(f=><button key={f.id} className={styles.deviceCard} aria-pressed={data.fixture===f.id} onClick={()=>{data.setFixture(f.id);setQuery('');}}><strong>{f.name}</strong><span>{f.id}</span></button>)}</section></details>
       </div>
     </main>
   </>;
